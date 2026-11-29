@@ -19,7 +19,15 @@ import {
   type GameState,
 } from '../src/engine/game';
 
-export function autoplayDay(t: GameTables, start: GameState, log: (line: string) => void = () => {}): { state: GameState; events: DayEvent[] } {
+/** 파견 대상 고르기(지시서 028b league-link: 정책을 바꿔 끼운다). 없으면 기본(거점 도시에서 몬스터 레벨이 가장 낮은 리프트) */
+export type PickDispatch = (t: GameTables, s: GameState) => { riftId: string; party: { mercId: string; row: 'front' | 'back' }[] } | null;
+
+export function autoplayDay(
+  t: GameTables,
+  start: GameState,
+  log: (line: string) => void = () => {},
+  pick?: PickDispatch,
+): { state: GameState; events: DayEvent[] } {
   let s = start;
   const policy = t.autoplay;
   // 1) 전날 훈련 배치는 모두 풀고 다시 정한다(파견을 먼저 고려하기 위해)
@@ -53,7 +61,14 @@ export function autoplayDay(t: GameTables, start: GameState, log: (line: string)
   const rowOf = (role: string) => t.roles.find((r) => r.id === role)!.defaultRow;
   const free = s.mercenaries.filter((m) => isAvailable(s, m.id));
   const target = s.rifts.filter((r) => r.cityId === s.baseCityId).sort((a, b) => riftLevel(a) - riftLevel(b))[0];
-  if (free.length >= Math.min(3, s.mercenaries.filter((m) => m.affiliation.kind === 'guild').length) && target) {
+  if (pick) {
+    const choice = pick(t, s);
+    if (choice) {
+      const rift = s.rifts.find((r) => r.id === choice.riftId)!;
+      s = dispatch(t, s, choice.riftId, choice.party);
+      log(`${s.day}일 출발: ${rift.name}(${getRiftTier(t, rift.tier).name}, Lv${riftLevel(rift)})`);
+    }
+  } else if (free.length >= Math.min(3, s.mercenaries.filter((m) => m.affiliation.kind === 'guild').length) && target) {
     s = dispatch(t, s, target.id, free.slice(0, 5).map((m) => ({ mercId: m.id, row: rowOf(m.role) })));
     log(`${s.day}일 출발: ${target.name}(${getRiftTier(t, target.tier).name}, Lv${riftLevel(target)}) ← ${free.slice(0, 5).map((m) => m.name).join(' ')}`);
   }

@@ -112,6 +112,7 @@ const league: Schema = {
           tier: 'string',
           total: 'number',
           shape: 'number',
+          strengthOffset: 'number',
         },
       },
     },
@@ -136,7 +137,31 @@ const league: Schema = {
         optional: { post: 'string', featuredId: 'string', unit: 'object' },
       },
     },
-    player: { fields: { tier: 'string', score: 'number' } },
+    player: {
+      fields: {
+        tier: 'string',
+        score: 'number',
+        scoreLog: {
+          arrayOf: {
+            fields: {
+              season: 'number',
+              day: 'number',
+              riftName: 'string',
+              riftTier: 'string',
+              outcome: { oneOf: ['victory', 'retreat', 'defeat'] },
+              risk: { arrayOf: 'string' },
+              points: 'number',
+            },
+          },
+        },
+        rewardLog: {
+          arrayOf: {
+            fields: { season: 'number', day: 'number', kind: { oneOf: ['checkpoint', 'season', 'contractor'] }, tier: 'string', rank: 'number', zero: 'number', arche: 'number' },
+            optional: { mercId: 'string' },
+          },
+        },
+      },
+    },
     checkpoints: {
       arrayOf: {
         fields: {
@@ -177,7 +202,7 @@ const state: Schema = {
     mercenaries: { arrayOf: mercenary },
     rifts: { arrayOf: rift },
     expeditions: {
-      arrayOf: { fields: { id: 'string', rift, party: { arrayOf: partyMember }, departDay: 'number', travelDays: 'number', returnDay: 'number' } },
+      arrayOf: { fields: { id: 'string', rift, party: { arrayOf: partyMember }, departDay: 'number', travelDays: 'number', returnDay: 'number', risk: { arrayOf: 'string' } } },
     },
     reports: {
       arrayOf: {

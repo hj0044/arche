@@ -8,6 +8,10 @@ import contributionJson from './contribution.json';
 import leagueRulesJson from './league/rules.json';
 import leagueTeamsJson from './league/teams.json';
 import leagueFeaturedJson from './league/featured.json';
+import leagueMeritJson from './league/merit.json';
+import leagueTierEffectsJson from './league/tier-effects.json';
+import leagueRewardsJson from './league/rewards.json';
+import leagueTierUnlocksJson from './league/tier-unlocks.json';
 import { namePool, type NamePoolTables } from './namePool';
 import helpJson from './help.json';
 import statsJson from './stats.json';
@@ -395,6 +399,8 @@ export interface LeagueRules {
     civilRenameChance: number;
   };
   civilNameParts: { first: string[]; second: string[] };
+  /** NPC 팀 고정 실력 보정 범위(±, 지시서 028b) */
+  strengthOffsetRange: number;
   names: {
     populationShare: number;
     cultureCap: number;
@@ -416,6 +422,8 @@ export interface LeagueTeamRow {
   homeCity: string | null;
   concept: string;
   intro: string;
+  /** 고정 실력 보정(지시서 028b). 없으면 시드로 정한다 */
+  strengthOffset?: number;
 }
 export interface LeagueFeaturedRow {
   id: string;
@@ -432,10 +440,34 @@ export interface LeagueFeaturedRow {
   oneLine: string;
   voice: string;
 }
+/** 공적 점수(지시서 028b) */
+export interface LeagueMerit {
+  basePoints: Record<string, number>;
+  riskMultipliers: Record<string, number>;
+  scoreLogLimit: number;
+  rewardLogLimit: number;
+}
+/** 등급 효과(지시서 028b): 리프트 공급 가중치 배율, 보수 배율 */
+export interface LeagueTierEffects {
+  tiers: Record<string, { riftSupplyMul: Record<string, number>; rewardMul: number }>;
+}
+/** 정산 보상(지시서 028b) */
+export interface LeagueRewards {
+  tiers: Record<string, { zero: number; arche: number }>;
+  rankBonusTop: number;
+  rankBonusBottom: number;
+  checkpointRatio: number;
+  contractor: { top: number; archeByRank: number[]; loyaltyBonus: number };
+}
 export interface LeagueTables {
   rules: LeagueRules;
   teams: LeagueTeamRow[];
   featured: LeagueFeaturedRow[];
+  merit: LeagueMerit;
+  tierEffects: LeagueTierEffects;
+  rewards: LeagueRewards;
+  /** 등급 해금(아직 비움, 지시서 028b) */
+  tierUnlocks: { tierId: string; kind: string; refId: string; note?: string }[];
 }
 
 export interface GameTables {
@@ -714,7 +746,15 @@ export interface UiTable {
 export const cities: readonly CityRow[] = citiesJson as CityRow[];
 
 export const tables: GameTables = {
-  league: { rules: leagueRulesJson as unknown as LeagueRules, teams: leagueTeamsJson as LeagueTeamRow[], featured: leagueFeaturedJson as LeagueFeaturedRow[] },
+  league: {
+    rules: leagueRulesJson as unknown as LeagueRules,
+    teams: leagueTeamsJson as LeagueTeamRow[],
+    featured: leagueFeaturedJson as LeagueFeaturedRow[],
+    merit: leagueMeritJson as LeagueMerit,
+    tierEffects: leagueTierEffectsJson as LeagueTierEffects,
+    rewards: leagueRewardsJson as LeagueRewards,
+    tierUnlocks: leagueTierUnlocksJson.unlocks as LeagueTables['tierUnlocks'],
+  },
   namePool,
   contribution: contributionJson as ContributionTable,
   elements: elementsJson,

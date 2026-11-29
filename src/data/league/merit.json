@@ -1,0 +1,17 @@
+{
+  "_note": "공적 점수(지시서 028b, [제안] 임시값). 점수 = 리프트 기본 점수(등급별) × (1 + rewardLevelScale × 몬스터 레벨) × 결과 비율(progression.rewardRatioByOutcome) × 안정화 통로 배율(progression.stablePassageRewardRatio) × 위험도 배율. 위험도는 파견 때 그 파티로 계산한 예상 위험도 구간(estimateRisk, 리프트 카드와 같은 모의 횟수)이고, 범위로 보이면(탐지소가 낮아 흐림) 가장 좋은 구간과 가장 나쁜 구간 배율의 평균. scoreLogLimit·rewardLogLimit: 시즌 기록 보관 건수.",
+  "basePoints": {
+    "crack": 50,
+    "gate": 120,
+    "route": 300
+  },
+  "riskMultipliers": {
+    "hopeless": 1.5,
+    "risky": 1.3,
+    "fair": 1.0,
+    "safe": 0.7,
+    "crush": 0.4
+  },
+  "scoreLogLimit": 20,
+  "rewardLogLimit": 20
+}

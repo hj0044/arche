@@ -24,8 +24,8 @@ export const expeditionDays = (tables: GameTables, rift: Rift, baseCityId: strin
  * 승리 시 파견 하루당 제로 = 보이는 승리 보상(범위) ÷ 총일수, 내림. 보상이 범위면 범위 그대로 나눈다
  * (보이는 범위만 쓰므로 숨은 실제 보상은 드러나지 않는다).
  */
-export function zeroPerDay(tables: GameTables, fs: FacilitiesState, rift: Rift, baseCityId: string): ValueRange {
-  const z = visibleRift(tables, fs, rift).victoryReward.zero;
+export function zeroPerDay(tables: GameTables, fs: FacilitiesState, rift: Rift, baseCityId: string, rewardMul = 1): ValueRange {
+  const z = visibleRift(tables, fs, rift, rewardMul).victoryReward.zero;
   const days = Math.max(1, expeditionDays(tables, rift, baseCityId));
   return [Math.floor(z[0] / days), Math.floor(z[1] / days)];
 }

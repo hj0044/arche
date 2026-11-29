@@ -40,6 +40,19 @@ export function DayResult({ ctx, events }: { ctx: Ctx; events: DayEvent[] }) {
     if (e.type === 'loyaltyTier') cards.push({ key: `l${e.mercId}`, color: 'var(--c-warn)', icon: 'heart', title: '충성도 변화', text: `${name(e.mercId)} ${loyaltyTierName(e.from)} → ${loyaltyTierName(e.to)}` });
     if (e.type === 'facilityBuilt') cards.push({ key: `f${e.facilityId}`, color: 'var(--c-info)', icon: 'plus', title: '완공', text: `${facName(e.facilityId)} Lv ${e.level}` });
     if (e.type === 'unassigned') cards.push({ key: `u${e.mercId}`, color: 'var(--c-warn)', icon: 'plus', title: '배치 해제', text: `${name(e.mercId)}(${e.reason})` });
+    // 리그 정산(지시서 028b): 한 줄 텍스트(리그 화면은 028c)
+    if (e.type === 'league') {
+      const tn = (id: string) => tables.league.rules.tiers.find((x) => x.id === id)?.name ?? id;
+      const moved = e.to && e.to !== e.tier ? ` · ${tn(e.tier)} → ${tn(e.to)} ${tables.league.rules.tiers.find((x) => x.id === e.to)!.order > tables.league.rules.tiers.find((x) => x.id === e.tier)!.order ? '승격' : '강등'}` : '';
+      const extra = e.contractors?.length ? ` · 계약자 보상 ${e.contractors.map((c) => `${name(c.mercId)}(역할 ${c.rank}위)`).join(', ')}` : '';
+      cards.push({
+        key: `league${e.kind}${e.season}`,
+        color: 'var(--c-gold)',
+        icon: 'zero',
+        title: e.kind === 'season' ? `시즌 ${e.season} 정산` : '리그 간이 정산',
+        text: `${tn(e.tier)} ${e.rank}위 · 제로 ${num(e.zero)} · 아르케 ${num(e.arche)}${moved}${extra}`,
+      });
+    }
     if (e.type === 'upkeep' && e.unpaid > 0) cards.push({ key: 'unpaid', color: 'var(--c-bad)', icon: 'zero', title: '유지비 미납', text: `${num(e.unpaid)} 제로 (${e.unpaidMercIds.map(name).join(', ')})` });
   }
   const trained = events.flatMap((e) => (e.type === 'trained' ? [e] : []));

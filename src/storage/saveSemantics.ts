@@ -217,6 +217,26 @@ export function validateSemantics(state: GameState, t: SemanticTables): string[]
       }
     });
     if (lg.history.length > rules.season.historyLimit) errors.push(`${p}.history: ${rules.season.historyLimit}개보다 많음`);
+    // 지시서 028b: 실력 보정 범위, 점수·보상 기록 길이, 기록 속 등급·위험도 id
+    lg.teams.forEach((x, j) => {
+      if (!Number.isFinite(x.strengthOffset) || Math.abs(x.strengthOffset) > rules.strengthOffsetRange + 1e-9)
+        errors.push(`${p}.teams[${j}].strengthOffset: 범위 ±${rules.strengthOffsetRange} 밖(${x.strengthOffset})`);
+    });
+    const merit = t.league.merit;
+    atLeast(`${p}.player.score`, lg.player.score, 0);
+    if (lg.player.scoreLog.length > merit.scoreLogLimit) errors.push(`${p}.player.scoreLog: ${merit.scoreLogLimit}건보다 많음`);
+    if (lg.player.rewardLog.length > merit.rewardLogLimit) errors.push(`${p}.player.rewardLog: ${merit.rewardLogLimit}건보다 많음`);
+    const riskIds = new Set(Object.keys(merit.riskMultipliers));
+    lg.player.scoreLog.forEach((e, j) => {
+      if (e.risk.length !== 2 || e.risk.some((r) => !riskIds.has(r))) errors.push(`${p}.player.scoreLog[${j}].risk: 없는 위험도 구간`);
+      ref(`${p}.player.scoreLog[${j}].riftTier`, t.riftTiers, e.riftTier, '리프트 등급');
+      atLeast(`${p}.player.scoreLog[${j}].points`, e.points, 0);
+    });
+    lg.player.rewardLog.forEach((e, j) => {
+      if (!tierIds.has(e.tier)) errors.push(`${p}.player.rewardLog[${j}].tier: 없는 리그 등급 id "${e.tier}"`);
+      atLeast(`${p}.player.rewardLog[${j}].zero`, e.zero, 0);
+      atLeast(`${p}.player.rewardLog[${j}].arche`, e.arche, 0);
+    });
   }
 
   const isGuild = (id: string) => state.mercenaries.find((m) => m.id === id)?.affiliation.kind === 'guild';
@@ -276,6 +296,7 @@ export function validateSemantics(state: GameState, t: SemanticTables): string[]
   state.expeditions.forEach((ex, i) => {
     const p = `state.expeditions[${i}]`;
     checkRift(`${p}.rift`, ex.rift);
+    if (ex.risk.length !== 2 || ex.risk.some((r) => !(r in t.league.merit.riskMultipliers))) errors.push(`${p}.risk: 없는 위험도 구간`);
     if (riftIds.has(ex.rift.id)) errors.push(`${p}.rift.id: 파견 중인 리프트 "${ex.rift.id}"가 리프트 목록에도 있음`);
     checkParty(`${p}.party`, ex.party, true);
     ex.party.forEach((m, j) => {

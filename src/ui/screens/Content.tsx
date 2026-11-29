@@ -14,6 +14,7 @@ import type { ContentTab, Ctx } from '../nav';
 import { RecruitHead, RecruitList } from './Recruit';
 import { cityChips, daysLeft, filterAndSortRifts, isUrgent, type RiskLookup } from '../riftFilter';
 import { zeroPerDay } from '../riftInfo';
+import { tierEffect } from '../../engine/league/link';
 
 const SUBTABS: { id: ContentTab; name: string }[] = [
   { id: 'rifts', name: '리프트' },
@@ -150,10 +151,12 @@ function RiftsList({ ctx, city, risk }: { ctx: Ctx; city: string; risk: string |
 
 function RiftCardView({ ctx, rift, risk }: { ctx: Ctx; rift: Rift; risk: RiftAutoRisk | null | undefined }) {
   const s = ctx.game.state;
-  const v = visibleRift(tables, s.facilities, rift);
+  // 지시서 028b: 보이는 보상도 리그 등급 보수 배율을 곱한다(실제 보상과 같게)
+  const mul = tierEffect(tables, s.league.player.tier).rewardMul;
+  const v = visibleRift(tables, s.facilities, rift, mul);
   const left = daysLeft(tables, s.facilities, rift, s.day);
   const urgent = isUrgent(tables, s.facilities, rift, s.day);
-  const per = zeroPerDay(tables, s.facilities, rift, s.baseCityId);
+  const per = zeroPerDay(tables, s.facilities, rift, s.baseCityId, mul);
   const travel = travelDays(tables, s.baseCityId, rift.cityId);
   const prefix = `${cityName(rift.cityId)} `;
   const name = rift.name.startsWith(prefix) ? rift.name.slice(prefix.length) : rift.name;

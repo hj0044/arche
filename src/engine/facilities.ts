@@ -187,7 +187,7 @@ const exact = (v: number): ValueRange => [v, v];
  * × (1 + 레벨 배율 × 보이는 몬스터 레벨 범위의 양 끝). 그래서 숨은 레벨이 범위 위치로 새지 않고,
  * 실제 보상은 항상 이 범위 안에 있다.
  */
-function blurredReward(tables: GameTables, rift: Rift, outcome: Outcome, level: ValueRange): VisibleReward {
+function blurredReward(tables: GameTables, rift: Rift, outcome: Outcome, level: ValueRange, rewardMul = 1): VisibleReward {
   const tier = getRiftTier(tables, rift.tier);
   const prog = tables.progression;
   // 등급·변형 배율은 보이는 정보(변형은 화면에 표시되고 적 수 범위로도 드러난다)라 그대로 곱한다.
@@ -196,9 +196,10 @@ function blurredReward(tables: GameTables, rift: Rift, outcome: Outcome, level: 
     mult *
     prog.rewardRatioByOutcome[outcome] * (rift.stable ? prog.stablePassageRewardRatio : 1) * (1 + prog.rewardLevelScale * lv);
   const range = ([lo, hi]: [number, number]): ValueRange => [Math.floor(lo * ratio(level[0])), Math.floor(hi * ratio(level[1]))];
+  const scaled = ([lo, hi]: [number, number]): ValueRange => [Math.floor(lo * ratio(level[0]) * rewardMul), Math.floor(hi * ratio(level[1]) * rewardMul)];
   return {
-    zero: range(tier.rewards.zero),
-    arche: range(tier.rewards.arche),
+    zero: scaled(tier.rewards.zero),
+    arche: scaled(tier.rewards.arche),
     materials: Object.fromEntries(Object.entries(tier.rewards.materials).map(([k, r]) => [k, range(r)])),
   };
 }
@@ -209,7 +210,8 @@ const exactReward = (r: RiftReward): VisibleReward => ({
   materials: Object.fromEntries(Object.entries(r.materials).map(([k, v]) => [k, exact(v)])),
 });
 
-export function visibleRift(tables: GameTables, fs: FacilitiesState, rift: Rift): VisibleRift {
+/** rewardMul(지시서 028b): 리그 등급 보수 배율(제로·아르케). 화면이 실제 보상과 같게 넘긴다 */
+export function visibleRift(tables: GameTables, fs: FacilitiesState, rift: Rift, rewardMul = 1): VisibleRift {
   const row = scoutingRow(tables, fs);
   const f = tables.facilities.fog;
   const levels = rift.enemies.map((e) => e.level);
@@ -240,8 +242,8 @@ export function visibleRift(tables: GameTables, fs: FacilitiesState, rift: Rift)
     level,
     count,
     deadline,
-    victoryReward: row.exactReward ? exactReward(riftReward(tables, rift, 'victory')) : blurredReward(tables, rift, 'victory', level),
-    retreatReward: row.exactReward ? exactReward(riftReward(tables, rift, 'retreat')) : blurredReward(tables, rift, 'retreat', level),
+    victoryReward: row.exactReward ? exactReward(riftReward(tables, rift, 'victory', rewardMul)) : blurredReward(tables, rift, 'victory', level, rewardMul),
+    retreatReward: row.exactReward ? exactReward(riftReward(tables, rift, 'retreat', rewardMul)) : blurredReward(tables, rift, 'retreat', level, rewardMul),
     omen: row.revealOmen ? rift.omen : undefined,
     omenHidden: !row.revealOmen,
     blurred: !row.revealElements || !row.exactEnemies || !row.exactDeadline || !row.exactReward || !row.revealOmen,
