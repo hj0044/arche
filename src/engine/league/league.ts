@@ -32,6 +32,33 @@ export interface LeagueTeam {
   total: number;
   /** 이번 시즌 누적 곡선 모양((일/길이)^shape) */
   shape: number;
+  /** 고정 실력 보정(지시서 028b, ±strengthOffsetRange). 시즌·등급이 바뀌어도 유지 */
+  strengthOffset: number;
+}
+
+/** 우리 용병단 공적 점수 기록 한 줄(지시서 028b) */
+export interface ScoreLogEntry {
+  season: number;
+  day: number;
+  riftName: string;
+  riftTier: string;
+  outcome: 'victory' | 'retreat' | 'defeat';
+  /** 파견 때 보이던 위험도 구간 id(범위면 [가장 좋은, 가장 나쁜]) */
+  risk: [string, string];
+  points: number;
+}
+/** 정산 보상 기록 한 줄(지시서 028b) */
+export interface RewardLogEntry {
+  season: number;
+  day: number;
+  kind: 'checkpoint' | 'season' | 'contractor';
+  /** 지급 기준 등급 */
+  tier: string;
+  rank: number;
+  zero: number;
+  arche: number;
+  /** 계약자 보상이면 계약자 id와 역할 순위 */
+  mercId?: string;
 }
 
 export interface LeagueMember {
@@ -92,8 +119,8 @@ export interface LeagueState {
   season: number;
   teams: LeagueTeam[];
   members: LeagueMember[];
-  /** 우리 용병단 자리. score는 밖에서 넣는다(028b) */
-  player: { tier: string; score: number };
+  /** 우리 용병단 자리(지시서 028b): 등급, 이번 시즌 공적 점수, 점수·보상 기록(최근 몇 건) */
+  player: { tier: string; score: number; scoreLog: ScoreLogEntry[]; rewardLog: RewardLogEntry[] };
   /** 이번 시즌 간이 정산 */
   checkpoints: LeagueCheckpoint[];
   /** 지난 시즌 정산(최근 historyLimit개) */
@@ -186,6 +213,13 @@ function talentOf(t: T, rng: Rng, cap: number): number {
   return round1(100 * Math.exp(m.talentSpread * gauss(rng)) * (cap / mean) ** m.capInfluence) / 100;
 }
 
+/** 팀 고정 실력 보정: teams.json 값이 있으면 그 값, 없으면 팀 id 시드로 ±범위 균등(별도 난수 흐름이라 다른 생성 결과는 그대로) */
+function strengthOffsetOf(t: T, seed: string, row: { id: string; strengthOffset?: number }): number {
+  const r = t.league.rules.strengthOffsetRange;
+  if (row.strengthOffset !== undefined) return Math.max(-r, Math.min(r, row.strengthOffset));
+  return Math.round(r * (2 * createRng(`${seed}:league:offset:${row.id}`).next() - 1) * 1000) / 1000;
+}
+
 /** 리그 세계를 처음 만든다. used: 이미 쓰는 이름(우리 계약자 등, 공백 무시) */
 export function initLeague(t: T, seed: string, usedNames: Iterable<string> = []): LeagueState {
   const rng = createRng(`${seed}:league:init`);
@@ -196,14 +230,25 @@ export function initLeague(t: T, seed: string, usedNames: Iterable<string> = [])
     season: 1,
     teams: [],
     members: [],
-    player: { tier: t.league.rules.playerStartTier, score: 0 },
+    player: { tier: t.league.rules.playerStartTier, score: 0, scoreLog: [], rewardLog: [] },
     checkpoints: [],
     history: [],
     counters: { member: 0 },
   };
   for (const f of t.league.featured) used.add(nameKey(f.name));
   for (const row of t.league.teams) {
-    league.teams.push({ id: row.id, name: row.name, kind: row.kind, faction: row.faction, homeCity: row.homeCity, scaleTier: row.sizeTier, tier: tiers.get(row.id)!, total: 0, shape: 1 });
+    league.teams.push({
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      faction: row.faction,
+      homeCity: row.homeCity,
+      scaleTier: row.sizeTier,
+      tier: tiers.get(row.id)!,
+      total: 0,
+      shape: 1,
+      strengthOffset: strengthOffsetOf(t, seed, row),
+    });
     const sc = scaleRow(t, row.sizeTier);
     const size = rng.int(sc.min, sc.max);
     const featured = t.league.featured.filter((f) => f.teamId === row.id);
@@ -241,7 +286,7 @@ function setupSeason(t: T, league: LeagueState) {
   const rng = createRng(`${league.seed}:league:season:${league.season}`);
   for (const team of league.teams) {
     const tier = tierRow(t, team.tier);
-    team.total = Math.round(tier.targetScore * (1 + tier.spread * (2 * rng.next() - 1)));
+    team.total = Math.round(tier.targetScore * (1 + team.strengthOffset) * (1 + tier.spread * (2 * rng.next() - 1)));
     team.shape = round1(rng.float(rules.curve.shapeMin, rules.curve.shapeMax) * 100) / 100;
     const sc = scaleRow(t, team.scaleTier);
     const ms = membersOf(league, team.id).sort((a, b) => b.talent - a.talent || a.id.localeCompare(b.id));
@@ -470,7 +515,8 @@ export function settleSeason(t: T, league: LeagueState): LeagueHistory {
   const scaleChanged = new Set(scaleMoves.map((x) => x.id));
 
   // 명단 변동: 은퇴 → 이적 → 목표 인원(방출·신입)
-  const used = new Set(league.members.map((m) => nameKey(m.name)));
+  // 신입 이름은 NPC 명단과 우리 계약자(로스터) 이름 모두와 겹치지 않게 한다
+  const used = new Set([...league.members.map((m) => nameKey(m.name)), ...t.roster.map((r) => nameKey(r.name))]);
   let retired = 0;
   let transfers = 0;
   let recruits = 0;
@@ -495,12 +541,14 @@ export function settleSeason(t: T, league: LeagueState): LeagueHistory {
   const sizeOf = (id: string) => league.members.filter((m) => m.teamId === id).length;
   const maxOf = (team: LeagueTeam) => scaleRow(t, team.scaleTier).max;
   const orderOf = (team: LeagueTeam) => tierRow(t, team.tier).order;
+  const moved = new Set<string>();
   for (const team of teamOrder) {
     const sc = scaleRow(t, team.scaleTier);
     const ms = membersOf(league, team.id).sort((a, b) => b.talent - a.talent || a.id.localeCompare(b.id));
     const stars = new Set(ms.slice(0, sc.stars).map((m) => m.id));
     for (const m of ms) {
-      if (m.featuredId) continue;
+      // 한 시즌에 한 번만 옮긴다(앞 팀에서 옮겨 온 계약자는 다시 따지지 않는다)
+      if (m.featuredId || moved.has(m.id)) continue;
       const star = stars.has(m.id);
       const p = isRelegated.has(team.id) && star ? ch.relegatedStarTransfer : ch.transferBase;
       if (!rng.chance(p)) continue;
@@ -513,6 +561,7 @@ export function settleSeason(t: T, league: LeagueState): LeagueHistory {
       );
       if (!dests.length) continue;
       m.teamId = rng.pick(dests.sort((a, b) => a.id.localeCompare(b.id))).id;
+      moved.add(m.id);
       m.career.transfers += 1;
       transfers += 1;
     }

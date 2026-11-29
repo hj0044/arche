@@ -119,10 +119,12 @@ export function generateRift(
   fixed?: { tier: string; grade?: string },
   /** 같은 도시에서 지금 쓰고 있는 리프트 이름(전체 이름). 고를 수 있으면 겹치지 않게 한다 */
   takenNames: readonly string[] = [],
+  /** 등급 출현 가중치(지시서 028b: 리그 등급 효과를 곱한 값). 없으면 도시 값 */
+  tierWeights?: Record<string, number>,
 ): Rift {
   const city = tables.cities.find((c) => c.id === cityId);
   if (!city) throw new Error(`도시 데이터에 없는 id: ${cityId}`);
-  const tier = getRiftTier(tables, fixed?.tier ?? weightedPick(city.riftSpawn.tierWeights, rng));
+  const tier = getRiftTier(tables, fixed?.tier ?? weightedPick(tierWeights ?? city.riftSpawn.tierWeights, rng));
   // 변형은 별도 난수 흐름으로 고른다(변형이 없는 등급은 예전과 같은 결과). 시작 리프트(fixed)는 첫 행(기본 변형).
   const variant = pickVariant(tier, createRng(`variant:${rng.getState()}`), !!fixed);
   const grade = fixed?.grade ?? weightedPick(variant?.monsterGradeWeights ?? tier.monsterGradeWeights, rng);
@@ -207,8 +209,9 @@ export function riftEnemySlots(tables: GameTables, rift: Rift): CombatSlot[] {
 /**
  * 결과별 실제 보상. 정산과 화면(리프트 카드)이 같은 함수를 쓴다.
  * = 기본 보상 × 등급·변형 보상 배율 × 결과 배율 × 안정화 통로 배율 × (1 + 레벨 배율 × 몬스터 레벨), 내림.
+ * rewardMul(지시서 028b): 우리 용병단 리그 등급의 보수 배율. 제로·아르케에만 곱한다(재료 개수는 그대로).
  */
-export function riftReward(tables: GameTables, rift: Rift, outcome: Outcome): RiftReward {
+export function riftReward(tables: GameTables, rift: Rift, outcome: Outcome, rewardMul = 1): RiftReward {
   const prog = tables.progression;
   const ratio =
     riftModifiers(tables, rift).reward *
@@ -216,8 +219,8 @@ export function riftReward(tables: GameTables, rift: Rift, outcome: Outcome): Ri
     (rift.stable ? prog.stablePassageRewardRatio : 1) *
     (1 + prog.rewardLevelScale * riftLevel(rift));
   return {
-    zero: Math.floor(rift.reward.zero * ratio),
-    arche: Math.floor(rift.reward.arche * ratio),
+    zero: Math.floor(rift.reward.zero * ratio * rewardMul),
+    arche: Math.floor(rift.reward.arche * ratio * rewardMul),
     materials: Object.fromEntries(
       Object.entries(rift.reward.materials)
         .map(([k, v]) => [k, Math.floor(v * ratio)] as const)

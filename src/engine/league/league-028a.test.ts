@@ -118,7 +118,7 @@ describe('028a 리그 세계 생성', () => {
 
   it('39팀(설정 14, 민간 25)과 우리 자리로 등급별 10/10/8/8/4, 우리 자리는 미진', () => {
     expect(lg.teams).toHaveLength(39);
-    expect(lg.player).toEqual({ tier: 'mijin', score: 0 });
+    expect(lg.player).toEqual({ tier: 'mijin', score: 0, scoreLog: [], rewardLog: [] });
     checkStructure(lg);
   });
 
@@ -161,7 +161,9 @@ describe('028a 점수 곡선과 활약도', () => {
       }
       expect(prev).toBe(team.total);
       const tier = rules.tiers.find((x) => x.id === team.tier)!;
-      expect(Math.abs(team.total / tier.targetScore - 1)).toBeLessThanOrEqual(tier.spread + 1e-3);
+      // 028b: 총점 = 목표 × (1 + 고정 보정) × (1 + 난수 폭 × u)
+      expect(Math.abs(team.strengthOffset)).toBeLessThanOrEqual(rules.strengthOffsetRange);
+      expect(Math.abs(team.total / (tier.targetScore * (1 + team.strengthOffset)) - 1)).toBeLessThanOrEqual(tier.spread + 1e-3);
     }
   });
 
@@ -246,7 +248,7 @@ describe('028a 시즌 진행과 정산', () => {
     setPlayerScore(lg, 999999);
     const h = settleSeason(tables, lg);
     expect(h.promoted).toContainEqual({ id: PLAYER_TEAM_ID, from: 'mijin', to: 'yakjin' });
-    expect(lg.player).toEqual({ tier: 'yakjin', score: 0 });
+    expect(lg.player).toMatchObject({ tier: 'yakjin', score: 0 });
     checkStructure(lg);
   });
 

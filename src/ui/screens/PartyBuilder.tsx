@@ -19,6 +19,7 @@ import { usePartyDrag, type DragState } from '../usePartyDrag';
 import { isUiFixture } from '../../app/saves';
 import { daysLeft } from '../riftFilter';
 import { latestDeparture } from '../riftInfo';
+import { tierEffect } from '../../engine/league/link';
 
 export function PartyBuilder({ ctx, riftId, dragPreview }: { ctx: Ctx; riftId: string; dragPreview?: boolean }) {
   const s = ctx.game.state;
@@ -58,7 +59,7 @@ export function PartyBuilder({ ctx, riftId, dragPreview }: { ctx: Ctx; riftId: s
   useEffect(() => {
     if (!rift || !slots.length) return setInfo(null);
     const t = window.setTimeout(() => {
-      const v = visibleRift(tables, s.facilities, rift);
+      const v = visibleRift(tables, s.facilities, rift, tierEffect(tables, s.league.player.tier).rewardMul);
       setInfo({ key: partyKey, power, estimate: estimateRisk(tables, slots, v, { detail: true }), win: winRateRange(tables, slots, v) });
     }, tables.ui.partyRiskDebounceMs);
     return () => window.clearTimeout(t);
@@ -81,7 +82,7 @@ export function PartyBuilder({ ctx, riftId, dragPreview }: { ctx: Ctx; riftId: s
 
   const merc = (id: string) => s.mercenaries.find((m) => m.id === id)!;
   const guild = s.mercenaries.filter((m) => m.affiliation.kind === 'guild');
-  const v = visibleRift(tables, s.facilities, rift);
+  const v = visibleRift(tables, s.facilities, rift, tierEffect(tables, s.league.player.tier).rewardMul);
   const range = (r: [number, number]) => (r[0] === r[1] ? `${r[0]}` : `${r[0]}~${r[1]}`);
   const left = daysLeft(tables, s.facilities, rift, s.day);
   const depart = latestDeparture(tables, s.facilities, rift, s.baseCityId);

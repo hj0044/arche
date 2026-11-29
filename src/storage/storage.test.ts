@@ -162,14 +162,36 @@ describe('세이브 v6(리프트 영역 세력)', () => {
   });
 });
 
+describe('세이브 v18(지시서 028b, AGENTS.md: 마이그레이션 없음)', () => {
+  it('버전은 18이고 v17 세이브는 지원하지 않는 세이브로 거절한다', () => {
+    expect(SAVE_VERSION).toBe(18);
+    const file = JSON.parse(serializeSave(createSaveFile(playedState(), 'manual')));
+    expect(() => parseSave(JSON.stringify({ ...file, version: 17 }))).toThrow(/지원하지 않는 세이브/);
+  });
+  it('공적 점수·기록·실력 보정·파견 위험도를 저장하고 불러오면 그대로, 어긋나면 거절한다', () => {
+    let s = playedState();
+    for (let i = 0; i < 8 && s.league.player.scoreLog.length === 0; i++) s = advanceDay(tables, s).state;
+    expect(s.league.player.scoreLog.length).toBeGreaterThan(0);
+    expect(parseSave(serializeSave(createSaveFile(s, 'manual')), { ...tables, limits: saveLimits }).state).toEqual(s);
+    const bad = (f: (c: GameState) => void) => {
+      const c = structuredClone(s);
+      f(c);
+      return () => parseSave(serializeSave(createSaveFile(c, 'manual')), { ...tables, limits: saveLimits });
+    };
+    expect(bad((c) => (c.league.teams[0].strengthOffset = 0.2))).toThrow(/strengthOffset/);
+    expect(bad((c) => (c.league.player.scoreLog = Array.from({ length: 21 }, () => c.league.player.scoreLog[0])))).toThrow(/scoreLog/);
+    expect(bad((c) => (c.league.player.scoreLog[0].risk = ['nope', 'fair']))).toThrow(/위험도/);
+    expect(bad((c) => c.league.player.rewardLog.push({ season: 1, day: 15, kind: 'checkpoint', tier: 'bogus', rank: 1, zero: 0, arche: 0 }))).toThrow(/리그 등급/);
+  });
+});
+
 describe('세이브 v17(지시서 027b, AGENTS.md: 마이그레이션 없음)', () => {
   const withActivity = (): GameState => {
     let s = playedState();
     for (let i = 0; i < 6 && !s.mercenaries.some((m) => m.activity); i++) s = advanceDay(tables, s).state;
     return s;
   };
-  it('버전은 17이고 v16 세이브는 지원하지 않는 세이브로 거절한다', () => {
-    expect(SAVE_VERSION).toBe(17);
+  it('v16 세이브는 지원하지 않는 세이브로 거절한다', () => {
     const file = JSON.parse(serializeSave(createSaveFile(playedState(), 'manual')));
     expect(() => parseSave(JSON.stringify({ ...file, version: 16 }))).toThrow(/지원하지 않는 세이브/);
   });

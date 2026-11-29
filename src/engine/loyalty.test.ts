@@ -249,7 +249,7 @@ describe('거부와 이탈', () => {
   it('파견 중인 용병은 복귀할 때까지 이탈 판정에서 빠진다', () => {
     let s = withRift(dangerGuild('away'), rift('LONG', { durationDays: 2, tier: 'gate', deadlineDay: 50 }));
     s = setLoyalty(s, 'm01', { value: 0, dangerDays: 50 });
-    s = { ...s, expeditions: [{ id: 'xz', rift: s.rifts.find((r) => r.id === 'LONG')!, party: [{ mercId: 'm01', row: 'front' }], departDay: 1, travelDays: 0, returnDay: 40 }], rifts: s.rifts.filter((r) => r.id !== 'LONG') };
+    s = { ...s, expeditions: [{ id: 'xz', rift: s.rifts.find((r) => r.id === 'LONG')!, party: [{ mercId: 'm01', row: 'front' }], departDay: 1, travelDays: 0, returnDay: 40, risk: ['fair', 'fair'] as [string, string] }], rifts: s.rifts.filter((r) => r.id !== 'LONG') };
     for (let i = 0; i < 30; i++) {
       const r = advanceDay(tables, s);
       expect(r.events).not.toContainEqual(expect.objectContaining({ type: 'departed', mercId: 'm01' }));

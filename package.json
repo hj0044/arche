@@ -32,7 +32,8 @@
     "role-balance": "tsx scripts/role-balance.ts",
     "contribution-baseline": "tsx scripts/contribution-baseline.ts",
     "league": "tsx scripts/league.ts",
-    "names": "tsx scripts/names.ts"
+    "names": "tsx scripts/names.ts",
+    "league-link": "tsx scripts/league-link.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

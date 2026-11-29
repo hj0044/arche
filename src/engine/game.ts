@@ -3,6 +3,9 @@ import { activeTraits, newlyUnlockedTraits, roleBaseStats, statsAtLevel, type Gr
 import { emptyTally, resolveCombat, validateParty, type CombatEvent, type CombatSlot } from './combat';
 import { recordSortie, type ActivityRecord } from './contribution';
 import { advanceLeagueDay, initLeague, type LeagueState } from './league/league';
+import { contractorRewards, meritPoints, playerExternalActivities, playerStanding, settlementReward, supplyWeights, tierEffect } from './league/link';
+import { seasonDayOf } from './contribution';
+import { estimateRisk } from './combatPower';
 import { rollInjuries, type Injury } from './injury';
 import { rollPreemption } from './preemption';
 import { expShare, generateRift, riftEnemySlots, riftModifiers, riftReward, type Rift, type RiftReward } from './rift';
@@ -17,9 +20,10 @@ import {
   injuryReductionDays,
   levelCost,
   trainingExp,
+  visibleRift,
   type FacilitiesState,
 } from './facilities';
-import { applyLoyalty, isLoyaltySimulated, loyaltyDelta, loyaltyTier, newLoyalty, type LoyaltyState } from './loyalty';
+import { applyLoyalty, clampLoyalty, isLoyaltySimulated, loyaltyDelta, loyaltyTier, newLoyalty, type LoyaltyState } from './loyalty';
 import { planOuterMissions, type OuterResult } from './outer';
 import { MERC_ACTIVE_COUNT, roleDefaultSkills, type Affiliation, type Unit } from './unit';
 
@@ -90,6 +94,8 @@ export interface Expedition {
   /** 거점에서 리프트 도시까지 편도 이동 일수 */
   travelDays: number;
   returnDay: number;
+  /** 파견 때 이 파티로 본 예상 위험도 구간 [가장 좋은, 가장 나쁜](지시서 028b 공적 점수의 위험도 배율) */
+  risk: [string, string];
 }
 
 export interface ExpGain {
@@ -153,7 +159,19 @@ export type DayEvent =
   | { type: 'unassigned'; facilityId: string; mercId: string; reason: string }
   | { type: 'refused'; mercId: string }
   /** 외곽 임무(지시서 022): 자동 배치 결과와 충성도 변동(불만) */
-  | { type: 'outerMission'; results: (OuterResult & { loyaltyDelta: number })[] };
+  | { type: 'outerMission'; results: (OuterResult & { loyaltyDelta: number })[] }
+  /** 리그 정산(지시서 028b): 간이(15·30·45일) 또는 본(시즌 말). 승강은 본 정산에서만(from → to) */
+  | {
+      type: 'league';
+      kind: 'checkpoint' | 'season';
+      season: number;
+      tier: string;
+      rank: number;
+      zero: number;
+      arche: number;
+      to?: string;
+      contractors?: { mercId: string; rank: number; arche: number }[];
+    };
 
 export interface NewGameOptions {
   seed: string;
@@ -329,7 +347,10 @@ function spawnRiftInto(
   state.counters.rift += 1;
   // 같은 도시에서 지금 활성인 리프트(목록과 파견 중) 이름과 겹치지 않게 한다.
   const taken = [...state.rifts, ...state.expeditions.map((e) => e.rift)].filter((r) => r.cityId === cityId).map((r) => r.name);
-  const rift = generateRift(tables, cityId, state.day, `r${state.counters.rift}`, createRng(rngSeed), fixed, taken);
+  // 지시서 028b: 우리 용병단 리그 등급이 리프트 등급 출현 가중치를 바꾼다(미진은 그대로)
+  const city = tables.cities.find((c) => c.id === cityId);
+  const weights = city ? supplyWeights(tables, state.league.player.tier, city.riftSpawn.tierWeights) : undefined;
+  const rift = generateRift(tables, cityId, state.day, `r${state.counters.rift}`, createRng(rngSeed), fixed, taken, weights);
   state.rifts.push(rift);
   return rift;
 }
@@ -410,6 +431,8 @@ export function dispatch(tables: GameTables, prev: GameState, riftId: string, pa
   const errors = validateParty(tables, slots);
   if (errors.length) throw new GameError(errors.join(', '));
 
+  // 공적 점수의 위험도(지시서 028b): 이 파티로 지금 보이는 정보로 본 구간(리프트 카드와 같은 모의 횟수)
+  const est = estimateRisk(tables, slots, visibleRift(tables, state.facilities, rift));
   state.counters.expedition += 1;
   state.expeditions.push({
     id: `x${state.counters.expedition}`,
@@ -418,6 +441,7 @@ export function dispatch(tables: GameTables, prev: GameState, riftId: string, pa
     departDay: state.day,
     travelDays: travel,
     returnDay: state.day + travel * 2 + rift.durationDays,
+    risk: [est.best.id, est.worst.id],
   });
   state.rifts = state.rifts.filter((r) => r.id !== riftId);
   return state;
@@ -603,7 +627,15 @@ function settleExpedition(tables: GameTables, state: GameState, ex: Expedition):
     state.records.victories += 1;
     state.records.victoriesByTier[ex.rift.tier] = (state.records.victoriesByTier[ex.rift.tier] ?? 0) + 1;
   }
-  const reward = riftReward(tables, ex.rift, outcome);
+  // 지시서 028b: 리그 등급 보수 배율(제로·아르케)과 공적 점수
+  const reward = riftReward(tables, ex.rift, outcome, tierEffect(tables, state.league.player.tier).rewardMul);
+  const points = meritPoints(tables, ex.rift, outcome, ex.risk);
+  const lg = state.league;
+  lg.player.score = Math.round((lg.player.score + points) * 10) / 10;
+  lg.player.scoreLog = [
+    ...lg.player.scoreLog,
+    { season: lg.season, day: state.day, riftName: ex.rift.name, riftTier: ex.rift.tier, outcome, risk: ex.risk, points },
+  ].slice(-tables.league.merit.scoreLogLimit);
   state.resources.zero += reward.zero;
   state.resources.arche += reward.arche;
   for (const [k, v] of Object.entries(reward.materials)) state.resources.materials[k] = (state.resources.materials[k] ?? 0) + v;
@@ -660,6 +692,40 @@ function settleExpedition(tables: GameTables, state: GameState, ex: Expedition):
 }
 
 /**
+ * 리그 정산 보상(지시서 028b). 끝난 날(completedDay)이 간이 정산 일차면 등급 기본값 × 순위 보정 × checkpointRatio,
+ * 시즌 마지막 날이면 본 정산(같은 식, 비율 1)과 계약자 보상(역할별 상위, 아르케 + 충성도)을 준다. 등급은 지급 때(정산 전) 기준.
+ */
+function settleLeagueRewards(tables: GameTables, state: GameState, completedDay: number, events: DayEvent[]) {
+  const sd = seasonDayOf(tables, completedDay);
+  const rules = tables.league.rules.season;
+  const isCheckpoint = rules.checkpoints.includes(sd);
+  const isSeasonEnd = sd === rules.length;
+  if (!isCheckpoint && !isSeasonEnd) return;
+  const lg = state.league;
+  const st = playerStanding(tables, lg, sd);
+  const reward = settlementReward(tables, st.tier, st.rank, st.teams, isSeasonEnd ? 1 : tables.league.rewards.checkpointRatio);
+  state.resources.zero += reward.zero;
+  state.resources.arche += reward.arche;
+  const log = (e: LeagueState['player']['rewardLog'][number]) => {
+    lg.player.rewardLog = [...lg.player.rewardLog, e].slice(-tables.league.merit.rewardLogLimit);
+  };
+  log({ season: lg.season, day: completedDay, kind: isSeasonEnd ? 'season' : 'checkpoint', tier: st.tier, rank: st.rank, zero: reward.zero, arche: reward.arche });
+  const event: Extract<DayEvent, { type: 'league' }> = { type: 'league', kind: isSeasonEnd ? 'season' : 'checkpoint', season: lg.season, tier: st.tier, rank: st.rank, ...reward };
+  if (isSeasonEnd) {
+    const bonus = tables.league.rewards.contractor.loyaltyBonus;
+    const winners = contractorRewards(tables, lg, sd, playerExternalActivities(tables, state.mercenaries, completedDay));
+    for (const w of winners) {
+      const m = getMerc(state, w.mercId);
+      state.resources.arche += w.arche;
+      if (m.loyalty) m.loyalty.value = clampLoyalty(tables, m.loyalty.value + bonus);
+      log({ season: lg.season, day: completedDay, kind: 'contractor', tier: st.tier, rank: w.rank, zero: 0, arche: w.arche, mercId: w.mercId });
+    }
+    event.contractors = winners.map((w) => ({ mercId: w.mercId, rank: w.rank, arche: w.arche }));
+  }
+  events.push(event);
+}
+
+/**
  * 하루를 넘긴다. 순서: 훈련 경험치 → 날짜 +1 → 공사 완료 → 부상 회복 → 복귀한 파견 정산(보상) → 유지비 → 충성도 정산·이탈 → 마감 지난 리프트 소멸 → 라이벌 선점 → 새 리프트 출현.
  */
 export function advanceDay(tables: GameTables, prev: GameState): { state: GameState; events: DayEvent[] } {
@@ -710,8 +776,13 @@ export function advanceDay(tables: GameTables, prev: GameState): { state: GameSt
 
 
   state.day += 1;
-  // 리그(지시서 028a): 끝난 날 기준 간이 정산·시즌 정산. 게임 진행에는 아직 영향이 없다(028b에서 연결)
+  // 리그(지시서 028a·028b): 끝난 날 기준 간이 정산·시즌 정산. 보상은 정산 전 등급·순위로 지급하고 승강은 그 뒤
+  settleLeagueRewards(tables, state, state.day - 1, events);
   advanceLeagueDay(tables, state.league, state.day - 1);
+  if (seasonDayOf(tables, state.day - 1) === tables.league.rules.season.length) {
+    const last = [...events].reverse().find((e) => e.type === 'league' && e.kind === 'season');
+    if (last && last.type === 'league') last.to = state.league.player.tier;
+  }
 
   // 건설·강화 완료(완료일이 된 날 시작에 레벨이 오른다)
   const job = state.facilities.construction;

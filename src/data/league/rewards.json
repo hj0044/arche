@@ -1,0 +1,39 @@
+{
+  "_note": "리그 정산 보상(지시서 028b, [제안] 임시값). 본 정산(시즌 말) 우리 용병단 보상 = 등급 기본값(정산 전 등급) × 순위 보정. 순위 보정은 그 등급 1위 rankBonusTop(+20%)에서 꼴등 rankBonusBottom(−20%)까지 순위에 따라 직선. 간이 정산(15·30·45일)은 같은 식에 checkpointRatio(12%)를 곱한다(승강 없음, 지급 때 등급 기준). 계약자 보상은 본 정산에서만: 우리 계약자의 시즌 활약도를 역할별로 NPC와 견줘 상위 contractorTop명 안이면 archeByRank(1위부터)와 충성도 +loyaltyBonus(충성도 상한 안).",
+  "tiers": {
+    "mijin": {
+      "zero": 300,
+      "arche": 10
+    },
+    "yakjin": {
+      "zero": 600,
+      "arche": 20
+    },
+    "jungjin": {
+      "zero": 1200,
+      "arche": 40
+    },
+    "gangjin": {
+      "zero": 2400,
+      "arche": 80
+    },
+    "gyeokjin": {
+      "zero": 4500,
+      "arche": 150
+    }
+  },
+  "rankBonusTop": 0.2,
+  "rankBonusBottom": -0.2,
+  "checkpointRatio": 0.12,
+  "contractor": {
+    "top": 5,
+    "archeByRank": [
+      9,
+      8,
+      7,
+      6,
+      5
+    ],
+    "loyaltyBonus": 1
+  }
+}

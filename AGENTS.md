@@ -81,6 +81,7 @@
   - 활약도 역할 × 레벨 구간별 기준값 다시 뽑기(지시서 027·027b): `npm run contribution-baseline -- [구간당 전투 수(기본 2000)] [--write]` (`--write`면 `src/data/contribution.json` 기준값을 고쳐 쓴다)
   - 리그 세계 시즌 요약(지시서 028a: 격진 상위 3, 승강, 규모 분포, 명단 변동, 문화권 분포): `npm run league -- [시즌 수] [시드]`
   - 이름 생성기 샘플(문화권 비율 확인): `npm run names -- [개수] [시드]`
+  - 리그 연결 요약(지시서 028b: 정책 3가지 자동 플레이의 시즌별 공적 점수·순위·승강·정산 보상·리프트 공급·제로·아르케): `npm run league-link -- [일수] [시드] [시드 수]`
   - 용병 표 다시 만들기(CSV → `src/data/roster.json`): `npm run import-roster`
   - 예상 위험도와 실제 승률 비교표: `npm run risk-check -- [실제 승률용 시드 수]`
   - 충성도 값 조합 비교표: `npm run loyalty-sweep -- [일수] [시드 수]`
